@@ -335,6 +335,10 @@
       font-weight: 700;
     }
 
+    #escape-timer-info.hidden-status {
+      color: #4ade80;
+    }
+
     #wanted-debug {
       margin-top: 6px;
       display: flex;
@@ -707,7 +711,7 @@
         <div>• <strong>Q / ←</strong> Sinistra &nbsp;|&nbsp; <strong>D / →</strong> Destra</div>
         <div>• <strong>^</strong> : Sali / Scendi dall'auto (i PNJ escono!)</div>
         <div>• <strong>Tasto 5</strong> : Inventario Armi + <strong>Mouse</strong> • <strong>Click/Spazio</strong> Spara</div>
-        <div>• <strong>Fuga 60s:</strong> Se sopravvivi 1 minuto, le corone vanno a 0</div>
+        <div>• <strong>Fuga 3–4 min:</strong> Nasconditi dietro i palazzi o allontanati per azzerare</div>
       </div>
     </div>
 
@@ -801,7 +805,7 @@
       <strong>📰 FBY 1 News:</strong> Traffico intenso tra Comédie, Antigone e Port Marianne. Tram in servizio.
     </div>
     <div class="phone-app-box">
-      <strong>💰 Banca FraBoYs:</strong> Saldo disponibile: €25.400 • Sopravvivi 60s per azzerare la ricerca.
+      <strong>💰 Banca FraBoYs:</strong> Saldo disponibile: €25.400 • Sopravvivi 3–4 min senza essere ucciso per azzerare la ricerca.
     </div>
     <div class="phone-app-box" style="display:flex; gap:6px; flex-wrap:wrap;">
       <button class="mini-btn" id="heal-btn">❤️ Ripristina Vita (+50)</button>
@@ -840,7 +844,7 @@
     </div>
     <canvas id="bigmap-canvas" width="820" height="640"></canvas>
     <div id="bigmap-legend">
-      🔺 Tu (Posizione esatta) &nbsp;|&nbsp; 🟡 Comédie &nbsp;|&nbsp; 🌳 Peyrou &nbsp;|&nbsp; 🏢 Antigone & Bureaux &nbsp;|&nbsp; 🏫 Scuole &nbsp;|&nbsp; 🛹 Skatepark &nbsp;|&nbsp; 🚋 Tram
+      🔺 Tu (Posizione esatta) &nbsp;|&nbsp; 🟡 Comédie &nbsp;|&nbsp; 🌳 Peyrou &nbsp;|&nbsp; 🏢 Antigone & Bureaux &nbsp;|&nbsp; 🏫 Scuole &nbsp;|&nbsp; 🛹 Skatepark &nbsp;|&nbsp; 🚓 3 Basi Polizia &nbsp;|&nbsp; 🚋 Tram
     </div>
   </div>
 
@@ -865,7 +869,7 @@
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1100);
 
-    const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0x5c6b73, 0.8);
+    const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0x5c6b73, 0.85);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff3d6, 1.15);
@@ -893,13 +897,11 @@
       ctx.fillStyle = baseColor;
       ctx.fillRect(0, 0, 256, 256);
 
-      // Cornici di piano orizzontali
       ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
       for (let y = 32; y < 256; y += 32) {
         ctx.fillRect(0, y, 256, 3);
       }
 
-      // Finestre disposte in griglia ordinata
       const cols = 6;
       const rows = 7;
       const padX = 16;
@@ -914,16 +916,13 @@
           const wx = padX + c * cellW + (cellW - winW) / 2;
           const wy = padY + r * cellH + (cellH - winH) / 2;
 
-          // Bordo finestra
           ctx.fillStyle = '#334155';
           ctx.fillRect(wx - 1.5, wy - 1.5, winW + 3, winH + 3);
 
-          // Vetro scuro o illuminato
           const lit = Math.random() < litChance;
           ctx.fillStyle = lit ? '#fef08a' : '#1e293b';
           ctx.fillRect(wx, wy, winW, winH);
 
-          // Riflesso diagonale sottile sul vetro
           ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
           ctx.fillRect(wx + 2, wy + 2, winW * 0.35, winH - 4);
         }
@@ -1138,9 +1137,10 @@
       mesh.receiveShadow = true;
       scene.add(mesh);
 
+      const roofColor = type === 'police_base' ? 0x1d4ed8 : 0xb45309;
       const roof = new THREE.Mesh(
         new THREE.BoxGeometry(w + 0.7, 0.7, d + 0.7),
-        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 })
+        new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 })
       );
       roof.position.set(x, h + 0.35, z);
       scene.add(roof);
@@ -1156,6 +1156,58 @@
       mapLandmarks.push({ name, x, z, w, h: d, color: '#' + color.toString(16).padStart(6, '0'), type });
       return true;
     }
+
+    // =========================================================================
+    // 3 BASI DELLA POLIZIA A MONTPELLIER (Partenza dalla più vicina)
+    // =========================================================================
+    const policeBases = [
+      {
+        id: 'base_centre',
+        name: 'Base Polizia Centre-Gare',
+        x: -44,
+        z: 112,
+        spawnX: -26,
+        spawnZ: 108,
+        spawnRotY: Math.PI / 2
+      },
+      {
+        id: 'base_ouest',
+        name: 'Base Polizia Peyrou-Arceaux',
+        x: -255,
+        z: -95,
+        spawnX: -245,
+        spawnZ: -62,
+        spawnRotY: Math.PI / 2
+      },
+      {
+        id: 'base_est',
+        name: 'Base Polizia Antigone-Lez',
+        x: 205,
+        z: 105,
+        spawnX: 205,
+        spawnZ: 64,
+        spawnRotY: 0
+      }
+    ];
+
+    policeBases.forEach((base) => {
+      addBuilding(base.name, base.x, base.z, 26, 15, 22, 0x1e3a8a, 'police_base', true);
+
+      const beacon = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 1.4, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
+      );
+      beacon.position.set(base.x, 16.4, base.z);
+      beacon.name = 'baseBeacon';
+      scene.add(beacon);
+
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(16, 0.32, 16),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b })
+      );
+      pad.position.set(base.spawnX, 0.16, base.spawnZ);
+      scene.add(pad);
+    });
 
     const comediePlaza = new THREE.Mesh(
       new THREE.BoxGeometry(56, 0.34, 110),
@@ -1204,7 +1256,7 @@
     addBuilding('Campus Hôpitaux-Facultés', -185, -305, 36, 18, 30, 0xf2cc8f, 'school', true);
     addBuilding('Polygone Montpellier', 92, 24, 30, 16, 24, 0xdbeafe, 'bureau', true);
     addBuilding('Antigone Place du Nombre d’Or', 152, 24, 32, 18, 22, 0xfef3c7, 'bureau', true);
-    addBuilding('Bureaux Antigone Sud', 165, 95, 34, 20, 22, 0xfde68a, 'bureau', true);
+    addBuilding('Bureaux Antigone Sud', 160, 95, 28, 20, 22, 0xfde68a, 'bureau', true);
     addBuilding('Hôtel de Région (Bureaux)', 228, 22, 32, 24, 24, 0xbfdbfe, 'bureau', true);
     addBuilding('Nouvel Hôtel de Ville', 315, 120, 32, 26, 26, 0x1e3a8a, 'bureau', true);
     addBuilding('Odysseum Bureaux & Mall', 425, 115, 38, 20, 30, 0x3b82f6, 'bureau', true);
@@ -1324,29 +1376,159 @@
     let tramProgress = 0;
 
     // =========================================================================
-    // ANIMALI NEL MONDO
+    // ANIMALI 3D DETTAGLIATI (NIENTE PIÙ CUBETTI: TESTA, ORECCHIE, 4 ZAMPE, CODA)
     // =========================================================================
     const animals = [];
-    function spawnAnimal(x, z, color, scaleX, scaleY, scaleZ) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(scaleX, scaleY, scaleZ),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.7 })
+
+    function createDetailedQuadrupedMesh(furColor, earColor, isDeer = false) {
+      const g = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.75 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: earColor, roughness: 0.7 });
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.52, isDeer ? 1.25 : 1.05),
+        furMat
       );
-      m.position.set(x, 0.3 + scaleY / 2, z);
-      m.castShadow = true;
-      scene.add(m);
+      body.position.set(0, 0.62, 0);
+      body.castShadow = true;
+      g.add(body);
+
+      const neck = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, isDeer ? 0.55 : 0.38, 0.32),
+        furMat
+      );
+      neck.position.set(0, isDeer ? 0.98 : 0.88, isDeer ? 0.52 : 0.44);
+      neck.rotation.x = 0.25;
+      g.add(neck);
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.36, 0.44),
+        furMat
+      );
+      head.position.set(0, isDeer ? 1.22 : 1.04, isDeer ? 0.66 : 0.58);
+      head.castShadow = true;
+      g.add(head);
+
+      const snout = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.2, 0.28),
+        darkMat
+      );
+      snout.position.set(0, isDeer ? 1.16 : 0.98, isDeer ? 0.92 : 0.82);
+      g.add(snout);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      [-0.14, 0.14].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
+        eye.position.set(ex, isDeer ? 1.28 : 1.1, isDeer ? 0.84 : 0.76);
+        g.add(eye);
+      });
+
+      [-0.15, 0.15].forEach(ex => {
+        const ear = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, isDeer ? 0.26 : 0.2, 0.12),
+          darkMat
+        );
+        ear.position.set(ex, isDeer ? 1.44 : 1.24, isDeer ? 0.56 : 0.5);
+        ear.rotation.z = ex < 0 ? 0.22 : -0.22;
+        g.add(ear);
+      });
+
+      const legGeo = new THREE.BoxGeometry(0.14, 0.46, 0.14);
+      [
+        [-0.18, 0.23, 0.36],
+        [0.18, 0.23, 0.36],
+        [-0.18, 0.23, -0.36],
+        [0.18, 0.23, -0.36]
+      ].forEach(([lx, ly, lz], idx) => {
+        const leg = new THREE.Mesh(legGeo, darkMat);
+        leg.position.set(lx, ly, lz);
+        leg.castShadow = true;
+        leg.name = 'leg_' + idx;
+        g.add(leg);
+      });
+
+      const tail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.1, isDeer ? 0.24 : 0.42),
+        darkMat
+      );
+      tail.position.set(0, 0.76, isDeer ? -0.66 : -0.64);
+      tail.rotation.x = isDeer ? 0.5 : 0.65;
+      tail.name = 'tail';
+      g.add(tail);
+
+      return g;
+    }
+
+    function createFlamingoMesh() {
+      const g = new THREE.Group();
+      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0xfb7185 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), pinkMat);
+      body.scale.set(0.8, 0.85, 1.35);
+      body.position.set(0, 0.68, 0);
+      g.add(body);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.58, 8), pinkMat);
+      neck.position.set(0, 1.0, 0.26);
+      neck.rotation.x = -0.2;
+      g.add(neck);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), pinkMat);
+      head.position.set(0, 1.28, 0.33);
+      g.add(head);
+
+      const beak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.05, 0.18, 6),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 1.25, 0.45);
+      g.add(beak);
+
+      [-0.09, 0.09].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6), legMat);
+        leg.position.set(lx, 0.28, 0);
+        g.add(leg);
+      });
+
+      return g;
+    }
+
+    function spawnDetailedAnimal(x, z, kind = 'dog') {
+      let mesh;
+      if (kind === 'flamingo') {
+        mesh = createFlamingoMesh();
+      } else if (kind === 'deer') {
+        mesh = createDetailedQuadrupedMesh(0xb45309, 0x78350f, true);
+      } else {
+        const dogColors = [
+          [0xd97706, 0x92400e],
+          [0xf8fafc, 0xcbd5e1],
+          [0x57534e, 0x292524],
+          [0xa16207, 0x713f12]
+        ];
+        const pair = dogColors[Math.floor(Math.random() * dogColors.length)];
+        mesh = createDetailedQuadrupedMesh(pair[0], pair[1], false);
+      }
+
+      mesh.position.set(x, 0.3, z);
+      scene.add(mesh);
       animals.push({
-        mesh: m,
+        mesh,
+        kind,
         x,
         z,
         rotY: Math.random() * Math.PI * 2,
-        timer: 1.5 + Math.random() * 3
+        timer: 1.5 + Math.random() * 3,
+        walkPhase: Math.random() * 6
       });
     }
 
-    for (let i = 0; i < 14; i++) {
-      spawnAnimal(-168 + (Math.random() - 0.5) * 60, -55 + (Math.random() - 0.5) * 30, 0x8d5524, 0.9, 0.7, 1.3);
-      spawnAnimal(252 + (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 280, 0xf472b6, 0.5, 0.8, 0.7);
+    for (let i = 0; i < 16; i++) {
+      spawnDetailedAnimal(-168 + (Math.random() - 0.5) * 65, -55 + (Math.random() - 0.5) * 32, i % 2 === 0 ? 'deer' : 'dog');
+      spawnDetailedAnimal(145 + (Math.random() - 0.5) * 70, 60 + (Math.random() - 0.5) * 26, 'dog');
+      spawnDetailedAnimal(250 + (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 300, 'flamingo');
     }
 
     // =========================================================================
@@ -1437,10 +1619,9 @@
       }
     }
 
-    // Barra della vita bilanciata: scende più lentamente, e ancora più lentamente in macchina
     function damagePlayer(baseAmount) {
       if (player.dead) return;
-      const multiplier = player.inCar ? 0.25 : 0.58;
+      const multiplier = player.inCar ? 0.24 : 0.56;
       const actualDamage = Math.max(1, baseAmount * multiplier);
       player.hp = Math.max(0, player.hp - actualDamage);
       updateHealthHUD();
@@ -1628,27 +1809,56 @@
     document.getElementById('btn-fire').addEventListener('click', useEquippedWeapon);
 
     // =========================================================================
-    // SISTEMA RICERCATO (0 - 5 CORONE) + TIMER FUGA 60s (1 MINUTO -> 0 CORONE)
+    // SISTEMA RICERCATO (0 - 5 CORONE) + FUGA (3–4 MINUTI: 180s - 240s)
     // =========================================================================
     let wantedLevel = 0;
     let escapeTimer = 0;
-    const ESCAPE_DURATION = 60.0;
+    let currentEscapeTarget = 180;
+    let lastKnownPlayerX = 10;
+    let lastKnownPlayerZ = 10;
+    let playerIsHidden = false;
 
     const policeAIData = {
       0: { iq: 0, label: '0 Corone • Nessun reato' },
-      1: { iq: 50, label: '1 Corona • Polizia Ti Cerca (AI 50%)' },
-      2: { iq: 60, label: '2 Corone • Pattuglie Allertate (AI 60%)' },
+      1: { iq: 50, label: '1 Corona • Pattuglia dalla Base Vicina (AI 50%)' },
+      2: { iq: 60, label: '2 Corone • Rinforzi dalla Base (AI 60%)' },
       3: { iq: 70, label: '3 Corone • Caccia Attiva (AI 70%)' },
       4: { iq: 85, label: '4 Corone • Squadra Speciale (AI 85%)' },
       5: { iq: 95, label: '5 Corone • ALLERTA MASSIMA (AI 95%)' }
     };
 
+    function hasLineOfSight(x1, z1, x2, z2) {
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      if (dist > 68) return false;
+      const steps = Math.max(4, Math.floor(dist / 4));
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        const sx = x1 + (x2 - x1) * t;
+        const sz = z1 + (z2 - z1) * t;
+        for (const c of colliders) {
+          if (c.label !== 'Albero' && sx > c.minX && sx < c.maxX && sz > c.minZ && sz < c.maxZ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
     function updateEscapeTimerHUD() {
       const el = document.getElementById('escape-timer-info');
       if (wantedLevel > 0 && !player.dead) {
-        const secLeft = Math.max(0, Math.ceil(ESCAPE_DURATION - escapeTimer));
-        el.textContent = `⏱️ Fuga attiva: ${secLeft}s per azzerare`;
+        const secLeft = Math.max(0, Math.ceil(currentEscapeTarget - escapeTimer));
+        const mins = Math.floor(secLeft / 60);
+        const secs = String(secLeft % 60).padStart(2, '0');
+        if (playerIsHidden) {
+          el.classList.add('hidden-status');
+          el.textContent = `🥷 NASCOSTO • ${mins}:${secs} per azzerare`;
+        } else {
+          el.classList.remove('hidden-status');
+          el.textContent = `🚨 IN VISTA • ${mins}:${secs} (Nasconditi dietro i palazzi)`;
+        }
       } else {
+        el.classList.remove('hidden-status');
         el.textContent = '';
       }
     }
@@ -1667,16 +1877,28 @@
 
     function setWantedLevel(lvl) {
       wantedLevel = Math.max(0, Math.min(5, lvl));
-      escapeTimer = wantedLevel > 0 ? 0 : 0;
+      if (wantedLevel > 0) {
+        escapeTimer = 0;
+        currentEscapeTarget = 180 + Math.min(60, (wantedLevel - 1) * 15);
+        lastKnownPlayerX = player.inCar ? player.inCar.x : player.x;
+        lastKnownPlayerZ = player.inCar ? player.inCar.z : player.z;
+      } else {
+        escapeTimer = 0;
+      }
       updateWantedUI();
     }
 
     function changeWanted(delta) {
+      const prev = wantedLevel;
       const nextLvl = Math.max(0, Math.min(5, wantedLevel + delta));
       wantedLevel = nextLvl;
       if (wantedLevel > 0) {
-        // Se commetti un reato o aumenti la ricerca, il timer riparte o si mantiene attivo
-        escapeTimer = Math.max(0, escapeTimer - 5);
+        if (prev === 0) {
+          escapeTimer = 0;
+        }
+        currentEscapeTarget = 180 + Math.min(60, (wantedLevel - 1) * 15);
+        lastKnownPlayerX = player.inCar ? player.inCar.x : player.x;
+        lastKnownPlayerZ = player.inCar ? player.inCar.z : player.z;
       } else {
         escapeTimer = 0;
       }
@@ -1697,7 +1919,6 @@
       return false;
     }
 
-    // Sposta un'entità risolvendo le collisioni lungo X e Z con scorrimento realistico sui muri/alberi
     function moveWithRealisticSliding(entity, vx, vz, radius, dt, isCar = false) {
       const dx = vx * dt;
       const dz = vz * dt;
@@ -1727,7 +1948,7 @@
     }
 
     // =========================================================================
-    // MACCHINE, COLLISIONI TRA AUTO, INVESTIMENTI (6% 1° COLPO / 100% 2° COLPO)
+    // MACCHINE CON INTERNO VISIBILE DA FUORI + VOLANTI CHE NON GUIDANO DA SOLE
     // =========================================================================
     const vehicles = [];
     const pedestrians = [];
@@ -1735,21 +1956,117 @@
 
     function createCarMesh(color, isPolice = false, scaleW = 1, scaleL = 1) {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6 * scaleW, 1.1, 5.0 * scaleL),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.4 })
-      );
-      body.position.y = 0.85;
-      body.castShadow = true;
-      g.add(body);
 
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2 * scaleW, 0.9, 2.6 * scaleL),
-        new THREE.MeshStandardMaterial({ color: isPolice ? 0xffffff : 0x1e293b, roughness: 0.2 })
+      const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.45 });
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+      const seatMat = new THREE.MeshStandardMaterial({ color: isPolice ? 0x1e293b : 0x27272a, roughness: 0.75 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: isPolice ? 0x60a5fa : 0xd97706, roughness: 0.5 });
+
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(2.55 * scaleW, 0.25, 4.95 * scaleL),
+        darkTrimMat
       );
-      cabin.position.set(0, 1.75, -0.2);
-      cabin.castShadow = true;
-      g.add(cabin);
+      floor.position.y = 0.45;
+      floor.castShadow = true;
+      floor.receiveShadow = true;
+      g.add(floor);
+
+      const lowerBelt = new THREE.Mesh(
+        new THREE.BoxGeometry(2.62 * scaleW, 0.62, 5.0 * scaleL),
+        bodyMat
+      );
+      lowerBelt.position.y = 0.85;
+      lowerBelt.castShadow = true;
+      g.add(lowerBelt);
+
+      const frontSeatBase = new THREE.Mesh(
+        new THREE.BoxGeometry(2.15 * scaleW, 0.26, 0.62),
+        seatMat
+      );
+      frontSeatBase.position.set(0, 0.72, 0.25);
+      g.add(frontSeatBase);
+
+      [-0.58 * scaleW, 0.58 * scaleW].forEach(sx => {
+        const seatBack = new THREE.Mesh(
+          new THREE.BoxGeometry(0.56 * scaleW, 0.74, 0.24),
+          seatMat
+        );
+        seatBack.position.set(sx, 1.16, -0.02);
+        seatBack.rotation.x = -0.14;
+        g.add(seatBack);
+
+        const bolster = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, 0.66, 0.26),
+          accentMat
+        );
+        bolster.position.set(sx + (sx < 0 ? -0.26 : 0.26), 1.15, 0.0);
+        g.add(bolster);
+      });
+
+      const rearBench = new THREE.Mesh(
+        new THREE.BoxGeometry(2.18 * scaleW, 0.34, 0.72),
+        seatMat
+      );
+      rearBench.position.set(0, 0.78, -1.05);
+      g.add(rearBench);
+
+      const rearBack = new THREE.Mesh(
+        new THREE.BoxGeometry(2.18 * scaleW, 0.66, 0.22),
+        seatMat
+      );
+      rearBack.position.set(0, 1.12, -1.36);
+      rearBack.rotation.x = -0.12;
+      g.add(rearBack);
+
+      const dash = new THREE.Mesh(
+        new THREE.BoxGeometry(2.26 * scaleW, 0.42, 0.56),
+        darkTrimMat
+      );
+      dash.position.set(0, 1.18, 1.12);
+      g.add(dash);
+
+      const consoleBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36 * scaleW, 0.34, 1.15),
+        accentMat
+      );
+      consoleBox.position.set(0, 0.74, 0.42);
+      g.add(consoleBox);
+
+      const wheelRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.045, 8, 18),
+        darkTrimMat
+      );
+      wheelRim.position.set(0.58 * scaleW, 1.24, 0.72);
+      wheelRim.rotation.x = -0.35;
+      g.add(wheelRim);
+
+      const aPillarL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.86, 0.16), bodyMat);
+      aPillarL.position.set(-1.12 * scaleW, 1.56, 0.85);
+      aPillarL.rotation.x = 0.42;
+      g.add(aPillarL);
+
+      const aPillarR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.86, 0.16), bodyMat);
+      aPillarR.position.set(1.12 * scaleW, 1.56, 0.85);
+      aPillarR.rotation.x = 0.42;
+      g.add(aPillarR);
+
+      const cPillarL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.84, 0.24), bodyMat);
+      cPillarL.position.set(-1.12 * scaleW, 1.55, -1.25);
+      cPillarL.rotation.x = -0.38;
+      g.add(cPillarL);
+
+      const cPillarR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.84, 0.24), bodyMat);
+      cPillarR.position.set(1.12 * scaleW, 1.55, -1.25);
+      cPillarR.rotation.x = -0.38;
+      g.add(cPillarR);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(2.26 * scaleW, 0.16, 1.85 * scaleL),
+        isPolice ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }) : bodyMat
+      );
+      roof.position.set(0, 1.96, -0.2);
+      roof.castShadow = true;
+      g.add(roof);
 
       const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.35, 14);
       const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
@@ -1765,10 +2082,10 @@
 
       if (isPolice) {
         const siren = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 0.25, 0.35),
+          new THREE.BoxGeometry(1.15, 0.26, 0.36),
           new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
         );
-        siren.position.set(0, 2.3, -0.2);
+        siren.position.set(0, 2.15, -0.2);
         siren.name = 'siren';
         g.add(siren);
       }
@@ -1831,7 +2148,6 @@
       targetNode: 'comedie_n'
     });
 
-    // Collisioni realistiche con impulso di massa tra veicoli
     function resolveCarToCarCollisions() {
       for (let i = 0; i < vehicles.length; i++) {
         for (let j = i + 1; j < vehicles.length; j++) {
@@ -1862,7 +2178,6 @@
               b.z += nz * pushB;
             }
 
-            // Scambio parziale di velocità e leggero rimbalzo
             const relSpeed = Math.abs(a.speed - b.speed);
             if (relSpeed > 3) {
               a.speed = a.speed * 0.45 - nx * Math.sin(a.rotY) * 2.2;
@@ -1879,35 +2194,60 @@
       }
     }
 
+    function getNearestPoliceBase(px, pz) {
+      let nearest = policeBases[0];
+      let minDist = Infinity;
+      for (const b of policeBases) {
+        const d = Math.hypot(b.x - px, b.z - pz);
+        if (d < minDist) {
+          minDist = d;
+          nearest = b;
+        }
+      }
+      return nearest;
+    }
+
     const policeCars = [];
+    let copCarIdCounter = 1;
+
     function syncPoliceUnits() {
       const desiredCount = wantedLevel === 0 ? 0 : wantedLevel + 1;
+      const pX = player.inCar ? player.inCar.x : player.x;
+      const pZ = player.inCar ? player.inCar.z : player.z;
+
       while (policeCars.length < desiredCount) {
-        let bestNode = roadNodes[0];
-        let bestScore = Infinity;
-        for (const rn of roadNodes) {
-          const dist = Math.hypot(rn.x - player.x, rn.z - player.z);
-          if (dist > 45 && dist < bestScore) {
-            bestScore = dist;
-            bestNode = rn;
-          }
-        }
+        const nearestBase = getNearestPoliceBase(pX, pZ);
+        const offsetIdx = policeCars.length;
+        const sx = nearestBase.spawnX + (offsetIdx % 2 === 0 ? -3.2 : 3.2);
+        const sz = nearestBase.spawnZ + Math.floor(offsetIdx / 2) * 5.5;
+
         const mesh = createCarMesh(0x1d4ed8, true, 1, 1);
-        mesh.position.set(bestNode.x, 0.3, bestNode.z);
+        mesh.position.set(sx, 0.3, sz);
+        mesh.rotation.y = nearestBase.spawnRotY;
         scene.add(mesh);
+
         policeCars.push({
+          id: copCarIdCounter++,
           mesh,
-          x: bestNode.x,
-          z: bestNode.z,
-          rotY: 0,
+          x: sx,
+          z: sz,
+          rotY: nearestBase.spawnRotY,
           speed: 0,
-          deployedCops: false
+          hasDriver: true,
+          deployedCops: false,
+          originBase: nearestBase.name
         });
+
+        if (policeCars.length === 1) {
+          showToast(`🚓 Volanti partite da: ${nearestBase.name}`);
+        }
       }
+
       while (policeCars.length > desiredCount) {
         const removed = policeCars.pop();
         scene.remove(removed.mesh);
       }
+
       if (wantedLevel === 0) {
         while (footCops.length > 0) {
           const fc = footCops.pop();
@@ -1917,12 +2257,15 @@
     }
 
     function spawnFootCopFromCar(copCar) {
-      if (copCar.deployedCops) return;
+      if (copCar.deployedCops || !copCar.hasDriver) return;
       copCar.deployedCops = true;
+      copCar.hasDriver = false;
+      copCar.speed = 0;
+
       for (let side of [-1, 1]) {
         const cMesh = createHumanMesh(0x1e3a8a, 0x0f172a, true);
-        const cx = copCar.x + Math.cos(copCar.rotY) * (2.4 * side);
-        const cz = copCar.z - Math.sin(copCar.rotY) * (2.4 * side);
+        const cx = copCar.x + Math.cos(copCar.rotY) * (2.5 * side);
+        const cz = copCar.z - Math.sin(copCar.rotY) * (2.5 * side);
         cMesh.position.set(cx, 0.3, cz);
         scene.add(cMesh);
         footCops.push({
@@ -1931,6 +2274,7 @@
           z: cz,
           rotY: copCar.rotY,
           hp: 100,
+          homeCarId: copCar.id,
           shootCooldown: 0.9 + Math.random() * 0.7
         });
       }
@@ -2146,6 +2490,16 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      for (const b of policeBases) {
+        ctx.fillStyle = '#1d4ed8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.z, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       for (const v of vehicles) {
         ctx.fillStyle = v.isPlayerDriven ? '#f97316' : '#475569';
         ctx.beginPath();
@@ -2178,6 +2532,9 @@
           { t: 'LE LEZ', x: 270, z: 0 }
         ];
         labels.forEach(l => ctx.fillText(l.t, l.x, l.z));
+
+        ctx.fillStyle = '#1d4ed8';
+        policeBases.forEach(b => ctx.fillText('🚓 ' + b.name.toUpperCase(), b.x, b.z - 12));
       }
 
       ctx.save();
@@ -2227,23 +2584,50 @@
       const left = keys['KeyA'] || keys['q'] || keys['ArrowLeft'];
       const right = keys['KeyD'] || keys['d'] || keys['ArrowRight'];
 
-      // Timer di fuga di 1 minuto (60s): se non vieni ucciso dalla polizia, va a 0 corone
+      const curPX = player.inCar ? player.inCar.x : player.x;
+      const curPZ = player.inCar ? player.inCar.z : player.z;
+
       if (wantedLevel > 0 && !player.dead) {
-        const nearestCopDist = Math.min(
-          ...policeCars.map(c => Math.hypot(c.x - player.x, c.z - player.z)),
-          ...footCops.map(fc => Math.hypot(fc.x - player.x, fc.z - player.z)),
-          999
-        );
-        // Se riesci a seminare le unità vicine, il timer scorre più velocemente
-        const escapeSpeedMult = nearestCopDist > 42 ? 1.5 : 1.0;
-        escapeTimer += dt * escapeSpeedMult;
+        let spotted = false;
+        for (const cop of policeCars) {
+          if (hasLineOfSight(cop.x, cop.z, curPX, curPZ)) {
+            spotted = true;
+            break;
+          }
+        }
+        if (!spotted) {
+          for (const fc of footCops) {
+            if (hasLineOfSight(fc.x, fc.z, curPX, curPZ)) {
+              spotted = true;
+              break;
+            }
+          }
+        }
+
+        if (spotted) {
+          playerIsHidden = false;
+          lastKnownPlayerX = curPX;
+          lastKnownPlayerZ = curPZ;
+          escapeTimer += dt * 0.2;
+        } else {
+          playerIsHidden = true;
+          escapeTimer += dt * 1.45;
+        }
+
         updateEscapeTimerHUD();
 
-        if (escapeTimer >= ESCAPE_DURATION) {
+        if (escapeTimer >= currentEscapeTarget) {
           setWantedLevel(0);
-          showToast('✅ Polizia seminata per 1 minuto: 0 Corone!');
+          showToast('✅ Polizia seminata! Livello ricerca tornato a 0.');
         }
       }
+
+      const beaconCol = Math.floor(Date.now() / 220) % 2 === 0 ? 0x2563eb : 0xef4444;
+      scene.traverse(obj => {
+        if (obj.name === 'baseBeacon') {
+          obj.material.color.setHex(beaconCol);
+        }
+      });
 
       // 1. Movimento Giocatore con scorrimento realistico sulle collisioni
       if (!player.dead && !isInventoryOpen) {
@@ -2298,17 +2682,32 @@
         promptEl.style.display = 'none';
       }
 
-      // Movimento naturale animali
+      // Movimento naturale animali dettagliati + animazione zampe e coda
       for (const an of animals) {
         an.timer -= dt;
         if (an.timer <= 0) {
           an.rotY += (Math.random() - 0.5) * 2.5;
           an.timer = 1.5 + Math.random() * 3.5;
         }
-        moveWithRealisticSliding(an, Math.sin(an.rotY) * 2.1, Math.cos(an.rotY) * 2.1, 0.7, dt, false);
+        moveWithRealisticSliding(an, Math.sin(an.rotY) * 2.2, Math.cos(an.rotY) * 2.2, 0.7, dt, false);
         an.mesh.position.x = an.x;
         an.mesh.position.z = an.z;
         an.mesh.rotation.y = an.rotY;
+
+        an.walkPhase += dt * 7;
+        if (an.kind !== 'flamingo') {
+          const swing = Math.sin(an.walkPhase) * 0.35;
+          const l0 = an.mesh.getObjectByName('leg_0');
+          const l1 = an.mesh.getObjectByName('leg_1');
+          const l2 = an.mesh.getObjectByName('leg_2');
+          const l3 = an.mesh.getObjectByName('leg_3');
+          const tail = an.mesh.getObjectByName('tail');
+          if (l0) l0.rotation.x = swing;
+          if (l1) l1.rotation.x = -swing;
+          if (l2) l2.rotation.x = -swing;
+          if (l3) l3.rotation.x = swing;
+          if (tail) tail.rotation.z = Math.sin(an.walkPhase * 1.5) * 0.3;
+        }
       }
 
       // Sangue
@@ -2326,9 +2725,6 @@
       }
 
       // Proiettili
-      const pX = player.inCar ? player.inCar.x : player.x;
-      const pZ = player.inCar ? player.inCar.z : player.z;
-
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.life -= dt;
@@ -2371,9 +2767,9 @@
           }
         } else {
           const hitRadius = player.inCar ? 1.15 : 1.65;
-          if (!player.dead && Math.hypot(p.mesh.position.x - pX, p.mesh.position.z - pZ) < hitRadius) {
+          if (!player.dead && Math.hypot(p.mesh.position.x - curPX, p.mesh.position.z - curPZ) < hitRadius) {
             hit = true;
-            spawnBloodEffect(pX, 1.8, pZ, player.inCar ? 5 : 12);
+            spawnBloodEffect(curPX, 1.8, curPZ, player.inCar ? 5 : 12);
             damagePlayer(p.dmg);
           }
         }
@@ -2455,6 +2851,26 @@
         ped.mesh.rotation.y = ped.rotY;
       }
 
+      // Investimento / schiacciamento dei poliziotti a piedi con la macchina
+      for (let k = footCops.length - 1; k >= 0; k--) {
+        const fc = footCops[k];
+        let crushed = false;
+        for (const v of vehicles) {
+          if (Math.abs(v.speed) > 6.5 && Math.hypot(v.x - fc.x, v.z - fc.z) < 3.1) {
+            spawnBloodEffect(fc.x, 1.5, fc.z, 26);
+            scene.remove(fc.mesh);
+            footCops.splice(k, 1);
+            crushed = true;
+            if (v.isPlayerDriven) {
+              showToast('🚓💥 Poliziotto schiacciato con la macchina!');
+              if (wantedLevel < 5) changeWanted(1);
+            }
+            break;
+          }
+        }
+        if (crushed) continue;
+      }
+
       // AI Auto PNJ (90%)
       for (const v of vehicles) {
         if (v.isPlayerDriven || !v.hasDriver) continue;
@@ -2485,7 +2901,7 @@
         const lookX = v.x + Math.sin(v.rotY) * 8.5;
         const lookZ = v.z + Math.cos(v.rotY) * 8.5;
 
-        if (Math.hypot(pX - lookX, pZ - lookZ) < 5.5) obstacleAhead = true;
+        if (Math.hypot(curPX - lookX, curPZ - lookZ) < 5.5) obstacleAhead = true;
         for (const ped of pedestrians) {
           if (Math.hypot(ped.x - lookX, ped.z - lookZ) < 4.5) { obstacleAhead = true; break; }
         }
@@ -2503,23 +2919,30 @@
 
       resolveCarToCarCollisions();
 
-      // AI Polizia (50% -> 95%)
+      // AI Polizia: senza conducente la volante NON guida da sola; i poliziotti a piedi possono risalire e seguirti
       if (wantedLevel > 0 && !player.dead) {
         const iqRatio = policeAIData[wantedLevel].iq / 100;
         const pVx = player.inCar ? Math.sin(player.inCar.rotY) * player.inCar.speed : 0;
         const pVz = player.inCar ? Math.cos(player.inCar.rotY) * player.inCar.speed : 0;
 
         policeCars.forEach((cop, idx) => {
-          const distToPlayer = Math.hypot(pX - cop.x, pZ - cop.z);
+          const canSeePlayer = hasLineOfSight(cop.x, cop.z, curPX, curPZ);
+          const targetX = canSeePlayer ? curPX : lastKnownPlayerX;
+          const targetZ = canSeePlayer ? curPZ : lastKnownPlayerZ;
+          const distToTarget = Math.hypot(targetX - cop.x, targetZ - cop.z);
 
-          if (distToPlayer < 15) {
+          if (!cop.hasDriver) {
+            cop.speed = 0;
+            cop.mesh.position.set(cop.x, 0.3, cop.z);
+            cop.mesh.rotation.y = cop.rotY;
+          } else if (canSeePlayer && distToTarget < 15) {
             cop.speed *= 0.85;
             spawnFootCopFromCar(cop);
           } else {
-            const leadTime = iqRatio > 0.75 ? iqRatio * 1.1 : 0;
+            const leadTime = (canSeePlayer && iqRatio > 0.75) ? iqRatio * 1.1 : 0;
             const flankOffset = idx % 2 === 0 ? 4 : -4;
-            const aimX = pX + pVx * leadTime + (iqRatio > 0.8 ? flankOffset : 0);
-            const aimZ = pZ + pVz * leadTime;
+            const aimX = targetX + pVx * leadTime + (iqRatio > 0.8 ? flankOffset : 0);
+            const aimZ = targetZ + pVz * leadTime;
 
             const desiredAngle = Math.atan2(aimX - cop.x, aimZ - cop.z);
             let diff = desiredAngle - cop.rotY;
@@ -2527,7 +2950,7 @@
             while (diff < -Math.PI) diff += Math.PI * 2;
 
             cop.rotY += diff * (2.5 + iqRatio * 3.5) * dt;
-            const targetCopSpeed = 14 + iqRatio * 15;
+            const targetCopSpeed = (!canSeePlayer && distToTarget < 14) ? 5 : (13.5 + iqRatio * 14.5);
             cop.speed += (targetCopSpeed - cop.speed) * 3.5 * dt;
 
             const hitObstacle = moveWithRealisticSliding(
@@ -2544,10 +2967,10 @@
               const lz = cop.z + Math.cos(tryLeft) * 3;
               cop.rotY += !checkBuildingCollision(lx, lz, 1.85) ? 1.1 : -1.1;
             }
-          }
 
-          cop.mesh.position.set(cop.x, 0.3, cop.z);
-          cop.mesh.rotation.y = cop.rotY;
+            cop.mesh.position.set(cop.x, 0.3, cop.z);
+            cop.mesh.rotation.y = cop.rotY;
+          }
 
           const siren = cop.mesh.getObjectByName('siren');
           if (siren) {
@@ -2555,13 +2978,54 @@
           }
         });
 
-        for (const fc of footCops) {
-          const dPlayer = Math.hypot(pX - fc.x, pZ - fc.z);
-          const angleToP = Math.atan2(pX - fc.x, pZ - fc.z);
-          fc.rotY = angleToP;
+        for (let k = footCops.length - 1; k >= 0; k--) {
+          const fc = footCops[k];
+          const homeCar = policeCars.find(c => c.id === fc.homeCarId);
+          const distToPlayer = Math.hypot(curPX - fc.x, curPZ - fc.z);
+          const shouldReboardCar = homeCar && !homeCar.hasDriver && (distToPlayer > 22 || (player.inCar && distToPlayer > 14));
 
-          if (dPlayer > 3.5) {
-            const runSpeed = 6.5 + iqRatio * 5.5;
+          if (shouldReboardCar) {
+            const distToCar = Math.hypot(homeCar.x - fc.x, homeCar.z - fc.z);
+            const angleToCar = Math.atan2(homeCar.x - fc.x, homeCar.z - fc.z);
+            fc.rotY = angleToCar;
+
+            if (distToCar > 3.2) {
+              const runSpeed = 7.2 + iqRatio * 4.5;
+              const hitWall = moveWithRealisticSliding(
+                fc,
+                Math.sin(fc.rotY) * runSpeed,
+                Math.cos(fc.rotY) * runSpeed,
+                0.65,
+                dt,
+                false
+              );
+              if (hitWall) {
+                const sideAngle = fc.rotY + Math.PI / 2;
+                moveWithRealisticSliding(fc, Math.sin(sideAngle) * runSpeed, Math.cos(sideAngle) * runSpeed, 0.65, dt, false);
+              }
+              fc.mesh.position.set(fc.x, 0.3, fc.z);
+              fc.mesh.rotation.y = fc.rotY;
+            } else {
+              homeCar.hasDriver = true;
+              homeCar.deployedCops = false;
+              homeCar.rotY = Math.atan2(curPX - homeCar.x, curPZ - homeCar.z);
+              homeCar.mesh.rotation.y = homeCar.rotY;
+              scene.remove(fc.mesh);
+              footCops.splice(k, 1);
+              showToast('🚓 Un poliziotto è risalito in volante per seguirti!');
+            }
+            continue;
+          }
+
+          const canSee = hasLineOfSight(fc.x, fc.z, curPX, curPZ);
+          const tx = canSee ? curPX : lastKnownPlayerX;
+          const tz = canSee ? curPZ : lastKnownPlayerZ;
+          const dTarget = Math.hypot(tx - fc.x, tz - fc.z);
+          const angleToT = Math.atan2(tx - fc.x, tz - fc.z);
+          fc.rotY = angleToT;
+
+          if (dTarget > 3.5) {
+            const runSpeed = canSee ? (6.5 + iqRatio * 5.2) : 4.2;
             const hitWall = moveWithRealisticSliding(
               fc,
               Math.sin(fc.rotY) * runSpeed,
@@ -2577,12 +3041,12 @@
           }
 
           fc.shootCooldown -= dt;
-          const inCarPenalty = player.inCar ? 2.1 : 1.0;
-          if (dPlayer < 35 && fc.shootCooldown <= 0) {
+          const inCarPenalty = player.inCar ? 2.15 : 1.0;
+          if (canSee && dTarget < 35 && fc.shootCooldown <= 0) {
             fc.shootCooldown = Math.max(0.65, (1.45 - iqRatio * 0.7) * inCarPenalty);
             const carSpeedJitter = player.inCar ? (Math.abs(player.inCar.speed) * 0.025) : 0;
-            const spread = ((1 - iqRatio) * 0.25 + (player.inCar ? 0.32 : 0.08) + carSpeedJitter) * (Math.random() - 0.5) * 2;
-            const shotAngle = angleToP + spread;
+            const spread = ((1 - iqRatio) * 0.25 + (player.inCar ? 0.34 : 0.08) + carSpeedJitter) * (Math.random() - 0.5) * 2;
+            const shotAngle = angleToT + spread;
             const bullet = new THREE.Mesh(
               new THREE.SphereGeometry(0.16, 8, 8),
               new THREE.MeshBasicMaterial({ color: 0xef4444 })
@@ -2621,15 +3085,15 @@
       const camDist = player.inCar ? 15.5 : 10.5;
       const camHeight = player.inCar ? 7.8 : 5.5;
 
-      const targetCamX = pX - Math.sin(focusRot) * camDist;
-      const targetCamZ = pZ - Math.cos(focusRot) * camDist;
+      const targetCamX = curPX - Math.sin(focusRot) * camDist;
+      const targetCamZ = curPZ - Math.cos(focusRot) * camDist;
 
       camera.position.x += (targetCamX - camera.position.x) * 8 * dt;
       camera.position.y += (camHeight - camera.position.y) * 8 * dt;
       camera.position.z += (targetCamZ - camera.position.z) * 8 * dt;
-      camera.lookAt(pX, 2.0, pZ);
+      camera.lookAt(curPX, 2.0, curPZ);
 
-      updateDistrictLabel(pX, pZ);
+      updateDistrictLabel(curPX, curPZ);
       renderMap(miniCtx, miniCanvas.width, miniCanvas.height, 0.9, false);
       if (isBigMapOpen) {
         renderMap(bigCtx, bigCanvas.width, bigCanvas.height, bigMapZoom, true);
